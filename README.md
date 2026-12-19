@@ -92,7 +92,23 @@ The times count from the moment the page was opened, with the files on the same 
 - The whole build ran on the test computer: the download with its check, the disk in 8,192 pieces (1,747 with data, 543 MB), and the saved moment (61 MB). The site folder was 608 MB.
 - In an earlier build the moment was saved while the machine read from its disk. A machine started from that moment waited 30 seconds for the answer that could not come, and then went on. The build now waits until the disk has been left alone for 20 seconds.
 
-Not tested: the published site (these results are from before the first release), Safari itself on a Mac or a phone, and more than one Metasploitable tab at a time. What a lab does to the machine from a Kali tab was tested only as far as the checks above go: ping, four open services, and the start page of the web server.
+- A Parrot tab, which runs on another emulator, reached the machine too: ping, four open services and the start page of the web server. That was a local build of this site beside the published Parrot.
+
+On December 19, 2026, after the first release, on the published site, with the published CTF Terminal and the published 32-bit Kali beside it:
+
+| Browser | `site.test.mjs` | The machine ran after | It had its address after |
+| --- | --- | --- | --- |
+| Chrome 153 | 16 of 16 | 4.2 seconds | 8.0 seconds |
+| Firefox 159 | 16 of 16 | 3.3 seconds | 6.0 seconds |
+| WebKit 27.2 | 16 of 16 | 1.8 seconds | 5.1 seconds |
+| Edge 159 | 16 of 16 | 1.8 seconds | 5.6 seconds |
+
+The test computer sits in a data center. At home the download of the saved moment, 61 MB, takes longer.
+
+- The first run of the workflow on GitHub built the machine in 7 minutes 28 seconds, passed the test of the site in 1 minute 8 seconds and published the site.
+- The launcher of cyber-labs lists the machine, and its button opens this site.
+
+Not tested: Safari itself on a Mac or a phone, a home connection, and more than one Metasploitable tab at a time. What a lab does to the machine from a Kali tab was tested only as far as the checks above go: ping, four open services, and the start page of the web server.
 
 
 ## Files
