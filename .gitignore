@@ -1,0 +1,8 @@
+# Made by tools/build.sh. The workflow builds them and publishes them with
+# GitHub Pages. They do not belong in the repository.
+/docs/v86/
+/docs/image/
+/docs/.nojekyll
+/work/
+/tools/node_modules
+__pycache__/

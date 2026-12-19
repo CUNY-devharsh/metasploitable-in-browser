@@ -1,0 +1,39 @@
+# How to cite this repository. GitHub reads this file for its Cite this repository button.
+cff-version: 1.2.0
+message: "If you use this work, please cite it with the details in this file."
+type: software
+title: "Metasploitable 2 in a browser tab"
+abstract: >-
+  Metasploitable 2, the practice target by Rapid7, running inside a browser tab
+  on the v86 emulator, with its unchanged system. It joins the private network
+  that the lab machines of cyber-labs share between the tabs of one browser, so
+  a Kali or Parrot tab can reach it. An unofficial copy for teaching.
+authors:
+  - family-names: Trivedi
+    given-names: Devharsh
+    affiliation: "LaGuardia Community College (CUNY)"
+    orcid: "https://orcid.org/0000-0001-6374-7249"
+repository-code: "https://github.com/CUNY-devharsh/metasploitable-in-browser"
+url: "https://cuny-devharsh.github.io/metasploitable-in-browser/"
+license: GPL-2.0-or-later
+date-released: "2026-12-19"
+keywords:
+  - cybersecurity education
+  - virtual lab
+  - Metasploitable
+  - penetration testing practice
+  - WebAssembly
+  - v86
+# Work this project builds on.
+references:
+  - type: software
+    title: "Metasploitable 2"
+    authors:
+      - name: "Rapid7"
+    url: "https://sourceforge.net/projects/metasploitable/"
+  - type: software
+    title: "v86: x86 PC emulator and x86-to-wasm JIT, running in the browser"
+    authors:
+      - family-names: Hemmer
+        given-names: Fabian
+    url: "https://github.com/copy/v86"
