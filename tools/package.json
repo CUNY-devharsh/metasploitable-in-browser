@@ -1,0 +1,9 @@
+{
+  "name": "metasploitable-in-browser-tools",
+  "private": true,
+  "type": "module",
+  "description": "Build-time tools of metasploitable-in-browser. Nothing here is sent to a visitor.",
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}
