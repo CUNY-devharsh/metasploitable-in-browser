@@ -6,18 +6,26 @@ Open it here: https://cuny-devharsh.github.io/metasploitable-in-browser/
 
 It is the target for the lab machines of [cyber-labs](https://github.com/CUNY-devharsh/cyber-labs). Open this page and a Kali or Parrot machine in two tabs of one browser, and the Kali tab reaches the Metasploitable tab over a private network that exists only between those tabs.
 
-- The system is the one from Rapid7's download. No file of it was changed.
+- The system is the one from Rapid7's download. No file of it was changed or removed. Six small files were added, for the terminal of the page and the `cyberchef` command. They are listed under [What was added to the machine](#what-was-added-to-the-machine).
+- You work in a real terminal: it fills its box, keeps 5,000 earlier lines to scroll back to, copies and pastes, and goes full screen.
 - The page starts the machine from a saved moment, so it is ready a few seconds after the download ends. The download is about 60 MB, and the disk comes in pieces as the machine reads them.
-- Every lab machine in the browser gets a number. Machine N has the address `10.0.0.N`. The line under the screen of the machine says which address it has.
+- Every lab machine in the browser gets a number. Machine N has the address `10.0.0.N`. The line under the terminal says which address it has.
 - Nothing is kept. Each time the page loads, the machine is back at its saved moment.
 
 ## Use it
 
-1. Open the page. Wait until the line above the screen says that the machine is running and gives its address, for example `10.0.0.1`.
+1. Open the page. Wait until the line above the terminal says that the machine is running and gives its address, for example `10.0.0.1`.
 2. Press Open a Kali machine, or open [Parrot OS](https://cuny-devharsh.github.io/parrot-in-browser/) or the [CTF Terminal](https://cuny-devharsh.github.io/ctf-terminal/) in another tab of the same browser.
 3. In that tab, use the address of the Metasploitable machine: `ping 10.0.0.1`, then the tools of your lab.
 
-To look around inside the machine, click its screen and sign in with the name and password that the screen shows: `msfadmin` and `msfadmin`.
+To look around inside the machine, click the terminal and sign in with the name and password that it shows: `msfadmin` and `msfadmin`.
+
+- Scroll back with the mouse wheel or Shift+PageUp. Select text and press Ctrl+C to copy it, Ctrl+V to paste. On a Mac, use Cmd.
+- Full screen gives the whole screen to the terminal. Esc leaves it.
+- `cyberchef` is a command in the machine, and so are the names of the CyberChef operations, as in the Kali and Parrot tabs: `echo hello | to-base64`, `cyberchef md5 -s hello`. The page runs them. See [ctf-terminal](https://github.com/CUNY-devharsh/ctf-terminal).
+- The screen of the emulated PC is still there, folded under the terminal. It shows the machine start. Typing happens in the terminal.
+
+The tools inside the machine are from 2008. Its own `nmap` is version 4.53 and tries the ports of its 2008 list, so a scan that the machine runs on itself differs from a scan by Kali: port 8180 is open but not on that old list (`nmap -p 8180 localhost` shows it), and 3632 is on the old list but not among the 1,000 ports that a current nmap tries first. Scan from the Kali or Parrot tab.
 
 Start over puts the machine back at its saved moment. Do that when an exercise has left it in a state you do not want.
 
@@ -43,13 +51,14 @@ The saved moment was made by a machine that had the address of machine 1. In a t
 
 ## How it is built
 
-`tools/build.sh` makes everything the page needs beside its own three files:
+`tools/build.sh` makes everything the page needs beside its own files:
 
-1. The emulator: [v86](https://github.com/copy/v86) 0.5.476 from npm and its BIOS files.
+1. The emulator: [v86](https://github.com/copy/v86) 0.5.476 from npm and its BIOS files. The terminal: [xterm.js](https://github.com/xtermjs/xterm.js) 6.0.0 and its fit add-on 0.11.0 from npm.
 2. The disk: `metasploitable-linux-2.0.0.zip` from SourceForge, checked against the SHA-256 `2ae8788e95273eee87bd379a250d86ec52f286fa7fe84773a3a8f6524085a1ff`, turned into a raw disk image of 8 GB.
 3. Two changes to the disk that touch no file: blocks that no file uses are filled with zeros, and the file systems are told not to check themselves by age. The first saves a third of the download. The second saves a minute at every start from the disk.
-4. The disk in 8,192 pieces of 1 MiB, each compressed with zstd. The emulator fetches a piece when the machine reads from it. 1,747 pieces hold data, about 540 MB together.
-5. The saved moment: `tools/make-state.mjs` opens the page in Chrome, lets the machine start from its disk, waits until it asks for the user name, has its address and has left its disk alone, and saves the state of the emulator. Nobody signs in.
+4. The six files of `image-files/`, added to the root file system with `tools/add-files.sh`. It uses `debugfs`, stops if the disk has one of the files already, and checks the file system afterwards.
+5. The disk in 8,192 pieces of 1 MiB, each compressed with zstd. The emulator fetches a piece when the machine reads from it. 1,747 pieces hold data, about 540 MB together.
+6. The saved moment: `tools/make-state.mjs` opens the page in Chrome, lets the machine start from its disk, waits until it asks for the user name on its screen and in the terminal, has its address, its agent answers and it has left its disk alone, and saves the state of the emulator. Nobody signs in.
 
 The workflow `.github/workflows/pages.yml` runs the build and the test on GitHub's machine and publishes the result with GitHub Pages. Before its first run, set Settings, Pages, Source to GitHub Actions. The published site is about 600 MB. GitHub Pages allows 1 GB.
 
@@ -57,11 +66,26 @@ Build it on your own computer:
 
 ```
 cd tools && npm ci && cd ..
-bash tools/build.sh                 # needs curl, unzip, qemu-img, zerofree, tune2fs, zstd, python3, node, Chrome, git
+bash tools/build.sh                 # needs curl, unzip, qemu-img, zerofree, tune2fs, debugfs, e2fsck, zstd, python3, node, Chrome, git
 node tools/serve.mjs docs 8940      # then open http://127.0.0.1:8940/metasploitable-in-browser/
 ```
 
 The test server also shows the published lab sites of this account at the same local address, so a Kali tab opened there shares the network with the local machine.
+
+## What was added to the machine
+
+The page of version 1 showed the screen of the emulated PC. That screen has 25 lines, cannot scroll back and cannot change its size. Version 2 shows a terminal on the first serial port of the machine. For that, and for the `cyberchef` command, the build adds six files. Each is new. No file of Metasploitable 2 is changed or removed, and its accounts, services and weaknesses are as before.
+
+| File in the machine | What it does |
+| --- | --- |
+| `/etc/event.d/ttyS0` | Start job: a login prompt on the first serial port. The page shows that port as its terminal |
+| `/etc/event.d/lab-agent` | Start job: runs the two programs below |
+| `/usr/local/sbin/lab-agent` | Talks to the page on the second serial port: gives the terminal its rows and columns, and carries the files of the `cyberchef` calls. Perl, with the modules of Perl 5.8 only |
+| `/usr/local/bin/cyberchef` | The `cyberchef` command, the same program as in the Kali and Parrot machines of cyber-labs. It comes from ctf-terminal |
+| `/usr/local/share/cyberchef/names` | The names of the CyberChef operations. At the start the command makes a link for each name in `/usr/local/games`, unless the machine has a program of that name |
+| `/etc/profile.d/lab.sh` | Puts `/usr/local/games` into the search path of a login shell |
+
+At each start the `cyberchef` command also writes `/etc/cyberchef.dir`, makes the folder `/tmp/.cyberchef` and the links in `/usr/local/games`. The machine has no folder that it shares with its page, so the agent sends each file of that folder over the serial port. The serial port has no flow control, and the old kernel drops bytes once 64 KB wait to be read. The page therefore sends at most 16 KB ahead of what the agent has taken.
 
 ## Tests
 
@@ -69,7 +93,7 @@ The test server also shows the published lab sites of this account at the same l
 node tools/test/site.test.mjs docs
 ```
 
-The test opens the built site in Chrome. The CTF Terminal takes machine number 1, and the Metasploitable page then starts as machine 2. The test checks that the machine changes to the address `10.0.0.2`, that the CTF Terminal pings it, that someone can sign in at its screen, that a 32-bit Kali tab pings it, finds four of its services open and loads the start page of its web server, and that Start over works. `BROWSER=firefox`, `BROWSER=webkit` or `BROWSER=msedge` runs it in another browser. `NO_KALI=1` leaves the Kali part out. The test also takes the web address of the published site in place of the folder:
+The test opens the built site in Chrome. The CTF Terminal takes machine number 1, and the Metasploitable page then starts as machine 2. The test checks that the machine changes to the address `10.0.0.2`, that the CTF Terminal pings it, that someone can sign in at its terminal, that the machine knows the size of the terminal, that the terminal fills its box, keeps earlier lines, scrolls with the mouse wheel and goes full screen, that the `cyberchef` command works in the machine and 200 KB pass through two calls unchanged, that a 32-bit Kali tab pings it, finds four of its services open and loads the start page of its web server, and that Start over works. `BROWSER=firefox`, `BROWSER=webkit` or `BROWSER=msedge` runs it in another browser. `NO_KALI=1` leaves the Kali part out. The test also takes the web address of the published site in place of the folder:
 
 ```
 node tools/test/site.test.mjs https://cuny-devharsh.github.io/metasploitable-in-browser/
@@ -108,6 +132,25 @@ The test computer sits in a data center. At home the download of the saved momen
 - The first run of the workflow on GitHub built the machine in 7 minutes 28 seconds, passed the test of the site in 1 minute 8 seconds and published the site.
 - The launcher of cyber-labs lists the machine, and its button opens this site.
 
+### Version 2: the terminal and the cyberchef command
+
+Tested on December 19, 2026 (UTC) on a local build of version 2, made by `tools/build.sh` on a Linux test computer. The CTF Terminal came from a local copy with the one changed file that version 2 needs (`docs/lab/lab-machine.js` of ctf-terminal), the 32-bit Kali from its published site.
+
+| Browser | `tools/test/site.test.mjs` | Machine running after | Address after |
+| --- | --- | --- | --- |
+| Chrome 153 | 24 of 24 | 1.9 seconds | 8.3 seconds |
+| Edge 159 | 24 of 24 | 1.4 seconds | 8.1 seconds |
+| Firefox 159 | 24 of 24 | 2.0 seconds | 7.6 seconds |
+| WebKit 27.2, the engine of Safari, in its build for Linux | 24 of 24 | 1.8 seconds | 7.6 seconds |
+
+- At a window of 1366 by 768 the terminal has 24 rows and 123 columns, with 31 pixels under the last row. The page of version 1 left 116 pixels empty under 25 fixed rows.
+- 150 printed lines stayed in the terminal, and the mouse wheel scrolled back to them.
+- Full screen gave the terminal the whole screen, 37 rows and 147 columns, and `stty size` in the machine showed the new size and then the first one again.
+- `cyberchef` calls by its name and by the name of an operation answered in 1 to 2 seconds, the first one in about 5. 300 KB to the page and 600 KB back took 4.3 seconds. Before the page held back what it sends, an answer of 200 KB never arrived: see [What was added to the machine](#what-was-added-to-the-machine).
+- From the disk, without the saved moment, the machine showed its login prompt in the terminal after about 100 seconds, and the agent answered.
+
+Not tested for version 2: the published site, which does not have it yet at the time of this writing.
+
 Not tested: Safari itself on a Mac or a phone, a home connection, and more than one Metasploitable tab at a time. What a lab does to the machine from a Kali tab was tested only as far as the checks above go: ping, four open services, and the start page of the web server.
 
 
@@ -116,9 +159,12 @@ Not tested: Safari itself on a Mac or a phone, a home connection, and more than 
 | File | What it is |
 | --- | --- |
 | `docs/index.html` | The page |
-| `docs/machine.js` | Starts the emulator, shows the status |
+| `docs/machine.js` | Starts the emulator, shows the terminal and the status |
+| `docs/serial.js` | The two serial ports: the terminal, and the link to the agent in the machine |
 | `docs/lab-net.js` | The network: DHCP for the machine, hardware address, link to the other tabs |
-| `tools/build.sh` | Builds the emulator files, the disk pieces and the saved moment |
+| `image-files/` | The six files that the build adds to the machine |
+| `tools/build.sh` | Builds the emulator and terminal files, the disk pieces and the saved moment |
+| `tools/add-files.sh` | Adds the files of a folder to the file system inside the disk image |
 | `tools/split-disk.py` | Cuts the disk into compressed pieces |
 | `tools/make-state.mjs` | Makes the saved moment |
 | `tools/serve.mjs` | The test server |

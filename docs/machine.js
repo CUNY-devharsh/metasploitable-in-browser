@@ -1,10 +1,12 @@
 /* The page of the Metasploitable 2 machine: starts the emulator from the saved
-   moment, joins the lab network of the tabs and says what goes on.
+   moment, shows the terminal, joins the lab network of the tabs and says what
+   goes on.
 
-   ?cold   start the machine from its disk, without the saved moment (about four minutes)
+   ?cold   start the machine from its disk, without the saved moment (about two minutes)
    ?build  the same, with a short lease, for the tool that makes the saved moment */
 
 import { takeNumber, otherMachines, connect } from "./lab-net.js";
+import { terminalOn, agentLink } from "./serial.js";
 
 const KIND = "Metasploitable 2";
 const $ = (id) => document.getElementById(id);
@@ -12,23 +14,51 @@ const query = new URLSearchParams(location.search);
 const BUILD = query.has("build"), COLD = BUILD || query.has("cold");
 
 const status = (text, kind = "") => { $("status-text").textContent = text; $("status-dot").className = "vm-dot" + (kind ? " " + kind : ""); };
-const note = (html) => { $("note").innerHTML = html; };
 const megabytes = (bytes) => Math.round(bytes / 1048576);
 const fail = (text) => { status(text, "failed"); $("progress").hidden = true; };
 
-/** The text on the screen of the machine, a line for each row. */
-const screenText = () => { const box = $("screen_container").firstElementChild; return box && box.style.display !== "none" ? box.innerText : ""; };
+/** The text on the screen of the emulated PC, a line for each row. */
+const screenText = () => { const box = $("screen_container").firstElementChild; return box ? [...box.children].map((row) => row.textContent).join("\n") : ""; };
+
+/* ---------- the terminal ---------- */
+let term = null, fit = null;
+function makeTerminal() {
+    term = new window.Terminal({
+        fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace',
+        fontSize: 15, lineHeight: 1.15, cursorBlink: true, scrollback: 5000,
+        theme: { background: "#0d1424", foreground: "#e6ebf5", cursor: "#7fb0ff", selectionBackground: "#2f62e8aa" },
+    });
+    fit = new window.FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open($("terminal"));
+    fit.fit();
+    /* Ctrl+C copies when text is selected and interrupts otherwise. Ctrl+V pastes. */
+    term.attachCustomKeyEventHandler((e) => {
+        if (e.type !== "keydown" || !e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return true;
+        if (e.key === "c" && term.hasSelection()) {
+            if (navigator.clipboard) navigator.clipboard.writeText(term.getSelection()).catch(() => {});
+            term.clearSelection();
+            return false;
+        }
+        if (e.key === "v") return false;
+        return true;
+    });
+}
+/** The text in the terminal, with what has scrolled away. */
+const terminalText = () => { const b = term.buffer.active, lines = []; for (let i = 0; i < b.length; i++) { const l = b.getLine(i); if (l) lines.push(l.translateToString(true)); } return lines.join("\n").trimEnd(); };
 
 async function main() {
-    if (!window.WebAssembly || !window.V86) { fail("This browser cannot run the machine. Use a current Chrome, Edge, Firefox or Safari."); return; }
+    if (!window.WebAssembly || !window.V86 || !window.Terminal) { fail("This browser cannot run the machine. Use a current Chrome, Edge, Firefox or Safari."); return; }
     let info;
     try { info = await (await fetch("image/info.json", { cache: "no-store" })).json(); }
     catch (e) { fail("The machine image is not on this site yet."); return; }
     $("built").textContent = `Image: ${info.source.name} from SourceForge, ${Math.round(info.source.bytes / 1e6)} MB, SHA-256 ${info.source.sha256}. Built ${info.built}.`;
 
+    makeTerminal();
     const n = await takeNumber(KIND);
     const fromState = !COLD && !!info.state;
-    status(fromState ? "Getting the machine." : "Starting the machine from its disk. This takes about four minutes.");
+    status(fromState ? "Getting the machine." : "Starting the machine from its disk. This takes about two minutes.");
+    if (!fromState) $("vga").open = true;
 
     const emulator = new window.V86({
         wasm_path: "v86/v86.wasm",
@@ -42,9 +72,12 @@ async function main() {
         /* the card keeps the hardware address the machine saw when it started; lab-net.js gives it the address of the tab on the network */
         preserve_mac_from_state_image: true,
         net_device: { type: "ne2k" },
+        uart1: true,                    /* the second serial port: the link to lab-agent */
+        disable_keyboard: true,         /* typing goes to the terminal, not to the screen of the PC */
         acpi: false,
         autostart: true,
     });
+    const line = terminalOn(emulator, term), agent = agentLink(emulator);
 
     let net = null, running = false, ready = false;
     const describe = async () => {
@@ -57,6 +90,16 @@ async function main() {
         $("fact-try").innerHTML = `Open a Kali or Parrot tab and use the address of this machine there, for example <code>ping 10.0.0.${n}</code> or <code>nmap 10.0.0.${n}</code>.`;
         if (ready) status(s.bound ? `The machine is running. It is machine ${n} at 10.0.0.${n}.` : "The machine is running. It is getting its address.", "running");
     };
+
+    /* The size of the terminal goes to the machine through the agent, which also says when it is there. */
+    let sizeSent = "";
+    const sendSize = () => { if (!agent.alive()) return; const size = `${term.rows}x${term.cols}`; if (size !== sizeSent) { sizeSent = size; agent.resize(term.rows, term.cols); } };
+    let pending = 0;
+    const refit = () => { clearTimeout(pending); pending = setTimeout(() => { try { fit.fit(); } catch (e) { /* hidden */ } sendSize(); }, 80); };
+    window.addEventListener("resize", refit);
+    document.addEventListener("fullscreenchange", refit);
+    if (window.ResizeObserver) new ResizeObserver(refit).observe($("screen"));
+    const greet = setInterval(() => { if (!running) return; if (agent.alive()) { sendSize(); return; } agent.hello(); }, 1500);
 
     emulator.add_listener("download-progress", (e) => {
         if (running || !e.total) return;
@@ -71,29 +114,48 @@ async function main() {
         running = true;
         $("progress").hidden = true;
         $("btn-full").disabled = false; $("btn-reset").disabled = false;
-        if (fromState) { ready = true; describe(); }
-        else status("The machine is starting from its disk. This takes about four minutes.");
+        if (fromState) {
+            ready = true; describe();
+            /* the login prompt was printed before the moment was saved: Enter makes the machine print it again */
+            term.write("\x1b[2mSign in with msfadmin and the password msfadmin.\x1b[0m\r\n");
+            setTimeout(() => line.send("\r"), 300);
+            term.focus();
+        } else status("The machine is starting from its disk. This takes about two minutes. Its screen is under the terminal.");
     });
-    /* a machine that starts from its disk is ready when it asks for the user name */
+    /* a machine that starts from its disk is ready when it asks for the user name, on its screen and in the terminal */
     if (!fromState) {
-        const watch = setInterval(() => { if (/login:\s*$/.test(screenText().trimEnd().split("\n").pop() || "")) { clearInterval(watch); ready = true; describe(); } }, 2000);
+        const watch = setInterval(() => {
+            if (!/login:\s*$/.test(screenText().trimEnd().split("\n").pop() || "") || !/login:\s*$/.test(terminalText())) return;
+            clearInterval(watch); ready = true; describe();
+        }, 2000);
     }
     setInterval(describe, 5000);
 
-    $("btn-full").addEventListener("click", () => { const on = document.body.classList.toggle("full"); $("btn-full").textContent = on ? "Leave full screen" : "Full screen"; });
+    $("btn-full").addEventListener("click", () => {
+        const screen = $("screen");
+        if (document.fullscreenElement) document.exitFullscreen(); else if (screen.requestFullscreen) screen.requestFullscreen();
+        term.focus();
+    });
     $("btn-reset").addEventListener("click", () => { location.reload(); });
     $("btn-kali").addEventListener("click", () => { window.open("/cyber-labs/kali-browser/", "_blank", "noopener"); });
 
-    /* for the tests and for the tool that makes the saved moment */
+    /* for the tests, for the tool that makes the saved moment, and for the cyberchef command (docs/lab/lab-machine.js of ctf-terminal) */
     window.labMachine = {
         kind: KIND,
         emulator,
         isRunning: () => running && ready,
+        terminal: () => term,
+        terminalText,
         screenText,
         network: () => (net ? { machine: n, address: `10.0.0.${n}`, state: net.state().bound ? "ready" : "waiting", ...net.state() } : { machine: n, state: "none" }),
-        type: (text) => emulator.keyboard_send_text(text),
+        agent: () => agent.state(),
+        /** The folder of the cyberchef calls, which lab-agent mirrors over the second serial port. */
+        folderLink: agent.link,
+        /** Type into the terminal. */
+        type: (text) => line.send(text),
         /** The saved moment, as a file download named state.bin (the build tool takes it from there). */
         async saveState() {
+            clearInterval(greet);
             const state = await emulator.save_state();
             const a = document.createElement("a");
             a.href = URL.createObjectURL(new Blob([state], { type: "application/octet-stream" }));

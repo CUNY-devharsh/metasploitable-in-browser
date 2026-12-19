@@ -11,7 +11,7 @@ name: Publish Metasploitable in a tab
 on:
   push:
     branches: [main]
-    paths: ["docs/**", "tools/**", ".github/workflows/pages.yml"]
+    paths: ["docs/**", "tools/**", "image-files/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -40,7 +40,7 @@ jobs:
         run: node tools/test/site.test.mjs "$GITHUB_WORKSPACE/docs"
       - name: Check what will be published
         run: |
-          test -s docs/image/info.json && test -s docs/image/state.bin.zst && test -s docs/v86/v86.wasm
+          test -s docs/image/info.json && test -s docs/image/state.bin.zst && test -s docs/v86/v86.wasm && test -s docs/xterm/xterm.js
           test "$(ls docs/image/d | wc -l)" = 8192
           cat docs/image/info.json
           du -sh docs

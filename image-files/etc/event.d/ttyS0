@@ -1,0 +1,17 @@
+# ttyS0 - getty
+#
+# A login prompt on the first serial port. In the browser tab that runs this
+# machine, that port is the terminal of the page.
+# Added by metasploitable-in-browser. Not part of Metasploitable 2.
+
+start on stopped rc2
+start on stopped rc3
+start on stopped rc4
+start on stopped rc5
+
+stop on runlevel 0
+stop on runlevel 1
+stop on runlevel 6
+
+respawn
+exec /sbin/getty -L 115200 ttyS0 xterm

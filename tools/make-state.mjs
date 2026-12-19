@@ -35,10 +35,10 @@ let promptAt = 0, last = "";
 for (;;) {
     await page.waitForTimeout(5000);
     if (Date.now() - t0 > LIMIT) { console.log("the machine did not get ready in half an hour"); await browser.close(); close(); process.exit(1); }
-    const s = await page.evaluate(() => ({ ready: window.labMachine.isRunning(), net: window.labMachine.network(), tail: window.labMachine.screenText().trimEnd().split("\n").pop().trim().slice(0, 70) }));
+    const s = await page.evaluate(() => ({ ready: window.labMachine.isRunning(), net: window.labMachine.network(), agent: window.labMachine.agent().alive, tail: window.labMachine.screenText().trimEnd().split("\n").pop().trim().slice(0, 70) }));
     if (s.tail !== last) { console.log(`${at()}  ${s.tail}`); last = s.tail; }
-    if (s.ready && !promptAt) { promptAt = Date.now(); console.log(`${at()}  the machine asks for the user name. Address: ${s.net.state === "ready" ? s.net.address : "none yet"}`); }
-    if (promptAt && s.net.state === "ready" && Date.now() - promptAt > AFTER_PROMPT && onTheWay === 0 && Date.now() - lastPiece > QUIET) break;
+    if (s.ready && !promptAt) { promptAt = Date.now(); console.log(`${at()}  the machine asks for the user name on its screen and in the terminal. Address: ${s.net.state === "ready" ? s.net.address : "none yet"}. The agent ${s.agent ? "answers" : "does not answer yet"}.`); }
+    if (promptAt && s.agent && s.net.state === "ready" && Date.now() - promptAt > AFTER_PROMPT && onTheWay === 0 && Date.now() - lastPiece > QUIET) break;
 }
 const raw = path.join(site, "image/state.bin");
 const [download] = await Promise.all([page.waitForEvent("download", { timeout: 300000 }), page.evaluate(() => window.labMachine.saveState())]);

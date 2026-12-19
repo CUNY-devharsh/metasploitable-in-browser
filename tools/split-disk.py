@@ -22,13 +22,33 @@ def compress(data):
 zero_plain = bytes(piece)
 zero_packed = compress(zero_plain)
 
+# A list of what each piece held the last time, beside the image. A piece that is
+# the same as then is not compressed again, so a small change to the disk is quick.
+import hashlib, json
+listing = image + ".pieces.json"
+try:
+    with open(listing) as f: before = json.load(f)
+    if before.get("piece") != piece or before.get("level") != level: before = {}
+except (OSError, ValueError):
+    before = {}
+old_sums = before.get("sums", {})
+
 def one(start):
     with open(image, "rb") as f:
         f.seek(start); data = f.read(piece)
+    name = os.path.join(out, f"disk-{start}-{start + piece}.img.zst")
+    sum_now = "0" if data == zero_plain else hashlib.sha256(data).hexdigest()
+    if old_sums.get(str(start)) == sum_now and os.path.exists(name):
+        return (data != zero_plain, os.path.getsize(name), sum_now, False)
     packed = zero_packed if data == zero_plain else compress(data)
-    with open(os.path.join(out, f"disk-{start}-{start + piece}.img.zst"), "wb") as f: f.write(packed)
-    return (data != zero_plain, len(packed))
+    with open(name, "wb") as f: f.write(packed)
+    return (data != zero_plain, len(packed), sum_now, True)
 
 with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
     results = list(pool.map(one, range(0, size, piece)))
-print(f"pieces={len(results)} with_data={sum(1 for r in results if r[0])} bytes={sum(r[1] for r in results)} piece={piece} size={size}")
+# a file in the folder that is not one of these pieces is left from another piece size
+wanted = {f"disk-{start}-{start + piece}.img.zst" for start in range(0, size, piece)}
+for name in os.listdir(out):
+    if name.startswith("disk-") and name not in wanted: os.remove(os.path.join(out, name))
+with open(listing, "w") as f: json.dump({"piece": piece, "level": level, "sums": {str(start): r[2] for start, r in zip(range(0, size, piece), results)}}, f)
+print(f"pieces={len(results)} with_data={sum(1 for r in results if r[0])} bytes={sum(r[1] for r in results)} written={sum(1 for r in results if r[3])} piece={piece} size={size}")

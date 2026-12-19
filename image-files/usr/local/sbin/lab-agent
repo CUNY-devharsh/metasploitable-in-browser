@@ -1,0 +1,167 @@
+#!/usr/bin/perl
+# lab-agent: the link between this machine and its page in the browser.
+#
+# The machine runs in an emulator inside a browser tab. Its second serial port
+# (/dev/ttyS1) ends in the page. This program speaks to the page there:
+#
+#   1. It keeps one folder the same on both sides. The cyberchef command of the
+#      machine leaves each call as small files in that folder, the page answers
+#      with files in it. docs/lab/bridge.js of ctf-terminal describes the files.
+#   2. It gives the terminal on the first serial port (/dev/ttyS0) the size that
+#      the page asks for, so programs know how many rows and columns there are.
+#
+# A message is one line and then some bytes:    \001L TYPE NAME LENGTH\n BYTES
+#   F  a file of the folder, whole          D  the file is gone
+#   W  the window: NAME is ROWSxCOLS        H  hello: answer with H
+#
+# Perl with its own modules only. It has to run on the Perl 5.8 of 2008.
+#
+# usage: lab-agent [PORT [FOLDER [TERMINAL]]]
+# Part of metasploitable-in-browser. License: GNU General Public License, version 2 or later.
+
+use strict;
+use warnings;
+use POSIX ();
+use Fcntl ();
+
+my $PORT = defined $ARGV[0] ? $ARGV[0] : "/dev/ttyS1";
+my $DIR  = defined $ARGV[1] ? $ARGV[1] : "/tmp/.cyberchef";
+my $TERM = defined $ARGV[2] ? $ARGV[2] : "/dev/ttyS0";
+my $MAGIC = "cyberchef 1";
+my $TIOCSWINSZ = 0x5414;
+
+sysopen(my $port, $PORT, Fcntl::O_RDWR() | Fcntl::O_NOCTTY() | Fcntl::O_NONBLOCK()) or die "lab-agent: $PORT: $!\n";
+binmode $port;
+if (-t $port) {
+    # every byte as it is: no echo, no line editing, no change of line ends
+    my $t = POSIX::Termios->new;
+    $t->getattr(fileno $port);
+    $t->setiflag(0);
+    $t->setoflag(0);
+    $t->setlflag(0);
+    $t->setcflag(POSIX::CS8() | POSIX::CREAD() | POSIX::CLOCAL());
+    # 115200 baud. The number is the one of Linux: the POSIX module of Perl 5.8 has no name for it.
+    $t->setispeed(0010002);
+    $t->setospeed(0010002);
+    $t->setcc(POSIX::VMIN(), 0);
+    $t->setcc(POSIX::VTIME(), 0);
+    $t->setattr(fileno $port, POSIX::TCSANOW());
+}
+
+sub nap { select(undef, undef, undef, $_[0]); }
+
+sub send_all {
+    my ($data) = @_;
+    my $at = 0;
+    while ($at < length $data) {
+        my $n = syswrite($port, $data, length($data) - $at, $at);
+        if (defined $n) { $at += $n; next; }
+        return 0 unless $!{EAGAIN} || $!{EINTR};
+        my $w = "";
+        vec($w, fileno $port, 1) = 1;
+        select(undef, $w, undef, 1);
+    }
+    return 1;
+}
+
+sub message { my ($type, $name, $bytes) = @_; $bytes = "" unless defined $bytes; send_all("\001L $type $name " . length($bytes) . "\n" . $bytes); }
+
+sub slurp {
+    my ($path) = @_;
+    open(my $fh, "<", $path) or return undef;
+    binmode $fh;
+    local $/;
+    my $data = <$fh>;
+    close $fh;
+    return defined $data ? $data : "";
+}
+
+# A file of a call is whole when all the parts that its first line names are there.
+sub whole {
+    my ($all) = @_;
+    return 0 unless defined $all && $all =~ /^\Q$MAGIC\E((?: \d+)+)\n/;
+    my $need = length $&;
+    $need += $_ for split " ", $1;
+    return $need <= length $all;
+}
+
+my %known;      # name => "size mtime" of the files that both sides have
+
+sub from_page {
+    my ($type, $name, $bytes) = @_;
+    if ($type eq "H") { message("H", "agent"); return; }
+    if ($type eq "W") {
+        return unless $name =~ /^(\d+)x(\d+)$/ && $1 > 0 && $2 > 0 && $1 < 1000 && $2 < 1000;
+        if (sysopen(my $tty, $TERM, Fcntl::O_RDWR() | Fcntl::O_NOCTTY() | Fcntl::O_NONBLOCK())) {
+            ioctl($tty, $TIOCSWINSZ, pack("S4", $1, $2, 0, 0));
+            close $tty;
+        }
+        return;
+    }
+    return unless $name =~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/;      # a plain file name, never a path
+    if ($type eq "D") { unlink "$DIR/$name"; delete $known{$name}; return; }
+    if ($type eq "F") {
+        my $tmp = "$DIR/.in-$name";
+        open(my $fh, ">", $tmp) or return;
+        binmode $fh;
+        print $fh $bytes;
+        close $fh or return;
+        chmod 0666, $tmp;
+        rename $tmp, "$DIR/$name" or return;
+        my @s = stat "$DIR/$name";
+        $known{$name} = "$s[7] $s[9]" if @s;
+    }
+}
+
+sub look {
+    opendir(my $dh, $DIR) or return;
+    my %here;
+    for my $name (readdir $dh) {
+        next if $name =~ /^\./ || $name !~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+        my @s = stat "$DIR/$name";
+        next unless @s && -f _;
+        $here{$name} = 1;
+        my $mark = "$s[7] $s[9]";
+        next if defined $known{$name} && $known{$name} eq $mark;
+        my $all = slurp("$DIR/$name");
+        next unless whole($all);        # still being written: next time
+        message("F", $name, $all);
+        $known{$name} = $mark;
+    }
+    closedir $dh;
+    for my $name (keys %known) {
+        next if $here{$name};
+        delete $known{$name};
+        message("D", $name);
+    }
+}
+
+my $in = "";
+message("H", "agent");
+while (1) {
+    my $r = "";
+    vec($r, fileno $port, 1) = 1;
+    select($r, undef, undef, 0.05);
+    my $got = 0;
+    while (1) {
+        my $n = sysread($port, my $chunk, 65536);
+        last unless $n;
+        $in .= $chunk;
+        $got += $n;
+    }
+    # The page sends only a window of bytes ahead of this count: the port has no flow control.
+    message("A", $got) if $got;
+    while (length $in) {
+        my $at = index($in, "\001L ");
+        if ($at < 0) { $in = substr($in, -2) if length($in) > 2; last; }
+        $in = substr($in, $at) if $at > 0;
+        my $end = index($in, "\n");
+        if ($end < 0) { $in = "" if length($in) > 400; last; }
+        unless (substr($in, 0, $end) =~ /^\001L ([A-Z]) (\S+) (\d+)$/) { $in = substr($in, 3); next; }
+        my ($type, $name, $size) = ($1, $2, $3);
+        last if length($in) < $end + 1 + $size;
+        from_page($type, $name, substr($in, $end + 1, $size));
+        $in = substr($in, $end + 1 + $size);
+    }
+    look() if -d $DIR;
+}

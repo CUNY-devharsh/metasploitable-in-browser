@@ -26,6 +26,16 @@ export async function serve(site, port = 0) {
     };
     const server = http.createServer(async (req, res) => {
         const url = req.url.split("?")[0];
+        /* LAB_LOCAL_CTF=FOLDER: a built CTF Terminal from this computer in place of the published one */
+        if (process.env.LAB_LOCAL_CTF && url.startsWith("/ctf-terminal/")) {
+            const local = path.join(path.resolve(process.env.LAB_LOCAL_CTF), decodeURIComponent(url.slice("/ctf-terminal/".length)) || "index.html");
+            fs.readFile(local, (error, body) => {
+                if (error) { res.writeHead(404).end("not found"); return; }
+                res.writeHead(200, { "Content-Type": TYPES[path.extname(local)] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-store" });
+                res.end(req.method === "HEAD" ? undefined : body);
+            });
+            return;
+        }
         if (!url.startsWith(PREFIX)) {
             const got = await live(url.endsWith("/") ? url + "index.html" : url);
             res.writeHead(got.code, { "Content-Type": got.type, "Content-Length": got.body.length, "Cache-Control": "no-store" });

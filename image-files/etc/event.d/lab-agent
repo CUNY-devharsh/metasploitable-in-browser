@@ -1,0 +1,20 @@
+# lab-agent - the link to the page
+#
+# On the second serial port: the folder of the cyberchef command, and the size
+# of the terminal on the first serial port. See /usr/local/sbin/lab-agent.
+# Added by metasploitable-in-browser. Not part of Metasploitable 2.
+
+start on stopped rc2
+start on stopped rc3
+start on stopped rc4
+start on stopped rc5
+
+stop on runlevel 0
+stop on runlevel 1
+stop on runlevel 6
+
+respawn
+script
+    /usr/local/bin/cyberchef --setup /tmp image > /dev/null 2>&1
+    exec /usr/local/sbin/lab-agent /dev/ttyS1 /tmp/.cyberchef /dev/ttyS0
+end script
