@@ -27,7 +27,7 @@ The source of the Ubuntu packages is in the archive of old Ubuntu releases, http
 
 The build changes and removes no file of that system. It fills the unused blocks of the two file systems with zeros and switches off their check by age. `tools/build.sh` says why.
 
-The build adds six files, all from the folder `image-files/` of this repository and under the GNU General Public License, version 2 or later: two start jobs, a profile script, the program `lab-agent`, and the `cyberchef` command with its list of names. The `cyberchef` command and the list are copies from ctf-terminal. The README says what each file does.
+The build adds eight files, all from the folder `image-files/` of this repository and under the GNU General Public License, version 2 or later: three start jobs, a profile script, the programs `lab-agent` and `lab-warm`, and the `cyberchef` command with its list of names. The `cyberchef` command and the list are copies from ctf-terminal. The README says what each file does.
 
 ## Names
 

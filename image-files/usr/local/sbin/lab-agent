@@ -13,6 +13,7 @@
 # A message is one line and then some bytes:    \001L TYPE NAME LENGTH\n BYTES
 #   F  a file of the folder, whole          D  the file is gone
 #   W  the window: NAME is ROWSxCOLS        H  hello: answer with H
+#   S  the state of the machine, to the page: NAME is "warm" once lab-warm is done
 #
 # Perl with its own modules only. It has to run on the Perl 5.8 of 2008.
 #
@@ -89,7 +90,7 @@ my %known;      # name => "size mtime" of the files that both sides have
 
 sub from_page {
     my ($type, $name, $bytes) = @_;
-    if ($type eq "H") { message("H", "agent"); return; }
+    if ($type eq "H") { message("H", "agent"); tell_warm(); return; }
     if ($type eq "W") {
         return unless $name =~ /^(\d+)x(\d+)$/ && $1 > 0 && $2 > 0 && $1 < 1000 && $2 < 1000;
         if (sysopen(my $tty, $TERM, Fcntl::O_RDWR() | Fcntl::O_NOCTTY() | Fcntl::O_NONBLOCK())) {
@@ -136,9 +137,18 @@ sub look {
     }
 }
 
+# lab-warm writes this file when the web servers have given their first pages
+my $WARM = "/var/run/lab-warm";
+my $warm_told = 0;
+sub tell_warm { if (-e $WARM) { message("S", "warm"); $warm_told = 1; } }
+
 my $in = "";
+my $turns = 0;
+my ($busy_until, $quiet) = (0, 0);
 message("H", "agent");
+tell_warm();
 while (1) {
+    tell_warm() if !$warm_told && ++$turns % 40 == 0;       # about every two seconds
     my $r = "";
     vec($r, fileno $port, 1) = 1;
     select($r, undef, undef, 0.05);
@@ -163,5 +173,9 @@ while (1) {
         from_page($type, $name, substr($in, $end + 1, $size));
         $in = substr($in, $end + 1 + $size);
     }
-    look() if -d $DIR;
+    # Looking at the folder 20 times a second cost 3.5 % of the processor of the machine all day.
+    # Right after something happened it looks that often for two seconds, otherwise twice a second.
+    $busy_until = time + 2 if $got;
+    $quiet++;
+    if (time <= $busy_until || $quiet >= 10) { $quiet = 0; look() if -d $DIR; }
 }

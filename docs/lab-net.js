@@ -14,6 +14,9 @@
       address it was started with, and on the network it has 52:54:00:4c:41:NN.
    3. The link to the other tabs.
 
+   onTraffic is called for each frame that the machine sends to the other tabs and for each
+   frame that is meant for it. The page uses it to wake a resting machine (nap.js).
+
    A machine that starts from a saved state has an address from the moment the
    state was made. Its next request to renew that address gets the answer "no"
    (DHCPNAK), and it then asks again from the start. That is all that tells the
@@ -60,7 +63,7 @@ export async function otherMachines(mine) {
  * `lease` is how long the machine may keep its address, in seconds, before it asks again.
  * Returns { state(), close() }. state() is { number, address, bound, guest, out, in }.
  */
-export function connect(emulator, n, { lease = 3600, onChange = () => {} } = {}) {
+export function connect(emulator, n, { lease = 3600, onChange = () => {}, onTraffic = () => {} } = {}) {
     const labMac = [0x52, 0x54, 0x00, 0x4c, 0x41, n], ip = [10, 0, 0, n];
     const serverMac = [0x52, 0x54, 0x00, 0x4c, 0x41, 0xfe], serverIp = [10, 0, 0, 254];
     const st = { number: n, address: ip.join("."), bound: false, guest: null, out: 0, in: 0, dhcp: [] };
@@ -137,6 +140,7 @@ export function connect(emulator, n, { lease = 3600, onChange = () => {} } = {})
         out.set(labMac, 6);
         if (type === 0x0806) out.set(labMac, 22);
         st.out++;
+        if (!(out[0] & 1)) onTraffic();             /* a frame to one machine is an answer or a call; what the machine tells everybody now and then is not */
         try { wire.postMessage(out); } catch (e) { /* the channel is closed */ }
     };
     const fromWire = (data) => {
@@ -144,6 +148,8 @@ export function connect(emulator, n, { lease = 3600, onChange = () => {} } = {})
         const frame = new Uint8Array(data);
         const mine = same(frame, 0, labMac);
         if (!mine && !(frame[0] & 1)) return;                                       /* for another machine */
+        /* a frame for this machine alone, or the question who has its address: someone wants it (the talk of the other machines among themselves does not count) */
+        if (mine || (((frame[12] << 8) | frame[13]) === 0x0806 && frame.length >= 42 && same(frame, 38, ip))) onTraffic();
         if (mine) frame.set(guestMac, 0);
         if (((frame[12] << 8) | frame[13]) === 0x0806 && frame.length >= 42 && same(frame, 32, labMac)) frame.set(guestMac, 32);
         give(frame);

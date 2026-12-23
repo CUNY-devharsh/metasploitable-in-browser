@@ -47,7 +47,7 @@ let net = await msf.evaluate(() => window.labMachine.network());
 console.log(`${at()}  the machine ran ${ranAfter} ms after the page was opened and had its address after ${Date.now() - opened} ms`);
 check("from its saved moment the machine is machine 2 with the address 10.0.0.2", net.machine === 2 && net.state === "ready", JSON.stringify(net));
 check("it got a no for the address it had when the moment was saved, and asked again", net.dhcp.some((d) => d.startsWith("nak")) && net.dhcp.includes("discover") && net.dhcp[net.dhcp.length - 1] === "ack", JSON.stringify(net.dhcp));
-const term = () => msf.evaluate(() => window.labMachine.terminalText());
+const term = () => msf.evaluate(() => (window.labMachine ? window.labMachine.terminalText() : "")).catch(() => "");
 const termHas = (re, ms) => msf.waitForFunction((source) => new RegExp(source, "m").test(window.labMachine.terminalText().trimEnd()), re.source, { timeout: ms, polling: 300 }).then(() => true, () => false);
 check("its terminal shows the login prompt, and so does the screen of the emulated PC", await termHas(/metasploitable login:\s*$/, 30000) && /metasploitable login:/.test(await msf.evaluate(() => window.labMachine.screenText())), await term());
 check("the page says which machine it is", /The machine is running\. It is machine 2 at 10\.0\.0\.2\./.test(await msf.textContent("#status-text")) && /machine 1 \(CTF Terminal\) at 10\.0\.0\.1/.test(await msf.textContent("#net")), await msf.textContent("#net"));
@@ -121,12 +121,19 @@ if (!process.env.NO_KALI) {
     check("Kali finds its services open", (p.match(/open/g) || []).length === 4, p);
     p = await root("curl -s -m 60 http://10.0.0.2/ | head -c 200 | tr '\\n' ' '", 90);
     check("Kali loads the start page of its web server", /Metasploitable2/.test(p), p);
+    /* Tomcat was still starting at the saved moment of the first builds: port 8009 opened a minute late, and its start page was "not found" at first */
+    p = await root("nmap -Pn -n -p 8009,8180 --max-retries 2 10.0.0.2 2>&1 | grep '/tcp' | tr '\\n' ' '", 180);
+    check("Tomcat has both of its ports open from the start", (p.match(/open/g) || []).length === 2, p);
+    p = await root("curl -s -m 60 -o /dev/null -w '%{http_code} %{time_total}' http://10.0.0.2:8180/", 90);
+    check("and gives its start page at the first request, in a few seconds", /^200 /.test(p) && Number(p.split(" ")[1]) < 15, p);
     await kali.close();
 }
 
 /* 4 */
+/* Start over loads the page again. The mark tells the old page from the new one: without it the wait below can be over before the old page is gone. */
+await msf.evaluate(() => { window.pageBeforeStartOver = true; });
 await msf.click("#btn-reset");
-await msf.waitForFunction(() => window.labMachine && window.labMachine.isRunning() && window.labMachine.network().state === "ready", null, { timeout: 240000, polling: 250 }).catch(() => {});
+await msf.waitForFunction(() => !window.pageBeforeStartOver && window.labMachine && window.labMachine.isRunning() && window.labMachine.network().state === "ready", null, { timeout: 240000, polling: 250 }).catch(() => {});
 net = await msf.evaluate(() => window.labMachine.network()).catch(() => ({}));
 check("Start over puts the machine back at its saved moment, with the same number", net.machine === 2 && net.state === "ready" && await termHas(/metasploitable login:\s*$/, 30000) && !/msfadmin@metasploitable/.test(await term()), JSON.stringify(net) + " " + (await term()).slice(-200));
 check("no script errors on the page", problems.length === 0, problems.join(" ; "));

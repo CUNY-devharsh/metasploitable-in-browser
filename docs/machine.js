@@ -88,7 +88,8 @@ async function main() {
         const mine = s.bound ? `This is machine ${n}. Its address is 10.0.0.${n}.` : `This is machine ${n}. It is getting its address, 10.0.0.${n}.`;
         $("net").textContent = `Network: ${mine} ` + (others.length ? `Also open in this browser: ${list}. From there, try: ping 10.0.0.${n}` : "Open a Kali or Parrot machine in this browser and try there: ping 10.0.0." + n);
         $("fact-try").innerHTML = `Open a Kali or Parrot tab and use the address of this machine there, for example <code>ping 10.0.0.${n}</code> or <code>nmap 10.0.0.${n}</code>.`;
-        if (ready) status(s.bound ? `The machine is running. It is machine ${n} at 10.0.0.${n}.` : "The machine is running. It is getting its address.", "running");
+        $("web-link").href = `/ctf-terminal/web/#10.0.0.${n}/`;      /* the lab browser opens the start page of this machine at once */
+        if (ready) status(!s.bound ? "The machine is running. It is getting its address." : resting ? `The machine rests, to save your processor. It is machine ${n} at 10.0.0.${n} and wakes when something calls it or you type.` : `The machine is running. It is machine ${n} at 10.0.0.${n}.`, "running");
     };
 
     /* The size of the terminal goes to the machine through the agent, which also says when it is there. */
@@ -107,11 +108,22 @@ async function main() {
         $("progress-bar").style.width = Math.min(100, Math.round(100 * e.loaded / e.total)) + "%";
         status(`Getting the machine: ${megabytes(e.loaded)} of ${megabytes(e.total)} MB.`);
     });
+    /* A machine that nobody uses rests (nap.js): 45 seconds without a key, without output and without a frame that is meant
+       for it. It wakes for the next key or frame. Work that the machine does by itself does not keep it awake: it is a target,
+       and its services tick all the time. In the first half minute it does not rest. (Its services are all up in the saved
+       moment the page starts from: the image build waits for them.) ?awake keeps it running. */
+    let nap = null, resting = false;
+    const touch = () => { if (nap) nap.touch(); };
     emulator.add_listener("emulator-ready", () => {
-        if (n) net = connect(emulator, n, { lease: BUILD ? 10 : 3600, onChange: () => { describe(); } });
+        if (n) net = connect(emulator, n, { lease: BUILD ? 10 : 3600, onChange: () => { describe(); }, onTraffic: touch });
     });
+    term.onData(touch);
+    emulator.add_listener("serial0-output-byte", touch);
+    emulator.add_listener("serial1-output-byte", touch);
     emulator.add_listener("emulator-started", () => {
+        if (running) return;                    /* a resting machine starts and stops many times: only the first start counts here */
         running = true;
+        if (!BUILD && !query.has("awake") && window.labNap) nap = window.labNap(emulator, { idleMs: Number(query.get("rest")) * 1000 || 45000, graceMs: query.has("rest") ? 0 : 30000, busyPerSecond: Infinity, onChange: (now) => { resting = now; describe(); } });
         $("progress").hidden = true;
         $("btn-full").disabled = false; $("btn-reset").disabled = false;
         if (fromState) {
@@ -149,6 +161,7 @@ async function main() {
         screenText,
         network: () => (net ? { machine: n, address: `10.0.0.${n}`, state: net.state().bound ? "ready" : "waiting", ...net.state() } : { machine: n, state: "none" }),
         agent: () => agent.state(),
+        nap: () => (nap ? nap.state() : null),
         /** The folder of the cyberchef calls, which lab-agent mirrors over the second serial port. */
         folderLink: agent.link,
         /** Type into the terminal. */

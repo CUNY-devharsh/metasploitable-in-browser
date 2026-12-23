@@ -11,9 +11,10 @@
 #      data that nothing can read, and it would be a third of the download.
 #   2. The file systems are told not to check themselves by age (tune2fs). The
 #      last check was in 2012, so every start would spend a minute on it.
-#   3. The six files of image-files/ are added (tools/add-files.sh). They give
+#   3. The eight files of image-files/ are added (tools/add-files.sh). They give
 #      the machine a login prompt on its first serial port, which the page
-#      shows as a terminal, and the cyberchef command. The README lists them.
+#      shows as a terminal, the cyberchef command, and a start job that asks
+#      the web servers for their first pages. The README lists them.
 #
 # Needs: curl, unzip, qemu-img (qemu-utils), zerofree, tune2fs, debugfs and
 #        e2fsck (e2fsprogs), zstd, python3, node 20 or newer with

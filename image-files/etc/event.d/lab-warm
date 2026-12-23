@@ -1,0 +1,14 @@
+# lab-warm - asks the web servers for their first pages, once
+#
+# So that Tomcat and the web applications are ready when the page saves the
+# moment it starts from. See /usr/local/sbin/lab-warm.
+# Added by metasploitable-in-browser. Not part of Metasploitable 2.
+
+start on stopped rc2
+start on stopped rc3
+start on stopped rc4
+start on stopped rc5
+
+script
+    exec /usr/local/sbin/lab-warm > /dev/null 2>&1
+end script

@@ -28,7 +28,8 @@ export async function serve(site, port = 0) {
         const url = req.url.split("?")[0];
         /* LAB_LOCAL_CTF=FOLDER: a built CTF Terminal from this computer in place of the published one */
         if (process.env.LAB_LOCAL_CTF && url.startsWith("/ctf-terminal/")) {
-            const local = path.join(path.resolve(process.env.LAB_LOCAL_CTF), decodeURIComponent(url.slice("/ctf-terminal/".length)) || "index.html");
+            const inside = decodeURIComponent(url.slice("/ctf-terminal/".length));
+            const local = path.join(path.resolve(process.env.LAB_LOCAL_CTF), inside === "" || inside.endsWith("/") ? inside + "index.html" : inside);
             fs.readFile(local, (error, body) => {
                 if (error) { res.writeHead(404).end("not found"); return; }
                 res.writeHead(200, { "Content-Type": TYPES[path.extname(local)] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-store" });

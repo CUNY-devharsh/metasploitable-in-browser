@@ -1,8 +1,10 @@
 /* Makes the saved moment that the page starts from: docs/image/state.bin.zst.
 
    The page is opened in Chrome with ?build. The machine starts from its disk, which takes
-   a few minutes. When it asks for the user name, has its address, and has left its disk
-   alone for a while, the emulator writes its state. Nobody signs in and nothing is typed.
+   a few minutes. When it asks for the user name, has its address, its web servers have
+   given their first pages (lab-warm in the machine does that, and lab-agent says when it
+   is done), and it has left its disk alone for a while, the emulator writes its state.
+   Nobody signs in and nothing is typed.
 
    usage: node tools/make-state.mjs SITE_FOLDER      needs zstd */
 import fs from "node:fs";
@@ -31,14 +33,15 @@ page.on("requestfailed", (r) => { if (piece(r)) { onTheWay--; lastPiece = Date.n
 
 await page.goto(base + "?build");
 await page.waitForFunction(() => window.labMachine, null, { timeout: 120000 });
-let promptAt = 0, last = "";
+let promptAt = 0, warmAt = 0, last = "";
 for (;;) {
     await page.waitForTimeout(5000);
     if (Date.now() - t0 > LIMIT) { console.log("the machine did not get ready in half an hour"); await browser.close(); close(); process.exit(1); }
-    const s = await page.evaluate(() => ({ ready: window.labMachine.isRunning(), net: window.labMachine.network(), agent: window.labMachine.agent().alive, tail: window.labMachine.screenText().trimEnd().split("\n").pop().trim().slice(0, 70) }));
+    const s = await page.evaluate(() => ({ ready: window.labMachine.isRunning(), net: window.labMachine.network(), agent: window.labMachine.agent().alive, warm: window.labMachine.agent().warm, tail: window.labMachine.screenText().trimEnd().split("\n").pop().trim().slice(0, 70) }));
     if (s.tail !== last) { console.log(`${at()}  ${s.tail}`); last = s.tail; }
     if (s.ready && !promptAt) { promptAt = Date.now(); console.log(`${at()}  the machine asks for the user name on its screen and in the terminal. Address: ${s.net.state === "ready" ? s.net.address : "none yet"}. The agent ${s.agent ? "answers" : "does not answer yet"}.`); }
-    if (promptAt && s.agent && s.net.state === "ready" && Date.now() - promptAt > AFTER_PROMPT && onTheWay === 0 && Date.now() - lastPiece > QUIET) break;
+    if (s.warm && !warmAt) { warmAt = Date.now(); console.log(`${at()}  the web servers of the machine have given their first pages`); }
+    if (promptAt && s.agent && s.warm && s.net.state === "ready" && Date.now() - promptAt > AFTER_PROMPT && onTheWay === 0 && Date.now() - lastPiece > QUIET) break;
 }
 const raw = path.join(site, "image/state.bin");
 const [download] = await Promise.all([page.waitForEvent("download", { timeout: 300000 }), page.evaluate(() => window.labMachine.saveState())]);

@@ -1,0 +1,31 @@
+#!/bin/sh
+# lab-warm: asks the web servers of this machine for their first pages, once,
+# after the machine has started.
+#
+# The machine runs in an emulator inside a browser tab, and the page starts it
+# from a saved moment. Tomcat needs minutes to start on the emulated processor,
+# and each of its pages needs up to two minutes the first time it is asked for.
+# When all of that has happened before the moment is saved, a visitor finds
+# every service open and every start page quick.
+#
+# It only asks for pages, as a visitor's browser would. It changes nothing.
+# When it is done it writes /var/run/lab-warm, and lab-agent tells the page.
+#
+# usage: lab-warm            started by /etc/event.d/lab-warm
+# Part of metasploitable-in-browser. License: GNU General Public License, version 2 or later.
+
+ask() { wget -q -O /dev/null -T "${2:-300}" -t 1 "$1" 2>/dev/null; }
+listens() { netstat -ltn 2>/dev/null | grep -q ":$1 "; }
+
+# Tomcat: its two ports, then its start page (it answers "not found" until its applications are in place)
+n=0
+until listens 8180 && listens 8009; do n=$((n + 1)); [ "$n" -gt 180 ] && break; sleep 5; done
+n=0
+until ask http://127.0.0.1:8180/ 120; do n=$((n + 1)); [ "$n" -gt 60 ] && break; sleep 5; done
+for path in /admin/ /manager/html /host-manager/html /jsp-examples/ /servlets-examples/ /tomcat-docs/ /webdav/; do ask "http://127.0.0.1:8180$path" 300; done
+ask http://127.0.0.1:8180/ 120
+
+# the web server on port 80: the start pages of its applications
+for path in / /dvwa/login.php /mutillidae/ /phpMyAdmin/ /twiki/ /twiki/bin/view/Main/WebHome /dav/; do ask "http://127.0.0.1$path" 300; done
+
+: > /var/run/lab-warm

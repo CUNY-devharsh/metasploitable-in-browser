@@ -11,6 +11,7 @@
        \001L TYPE NAME LENGTH\n BYTES
        F  a file of the folder, whole          D  the file is gone
        W  the window: NAME is ROWSxCOLS        H  hello: answer with H
+       S  the state of the machine, from the agent: NAME is "warm" once its web servers have given their first pages
        A  from the agent: it has taken NAME more bytes
 
    The page sends no more than WINDOW bytes that the agent has not taken yet.
@@ -38,7 +39,7 @@ export function terminalOn(emulator, term) {
 /** The link to lab-agent on a serial port. */
 export function agentLink(emulator, port = 1) {
     const files = new Map();
-    let alive = false, head = [], need = -1, current = null, body = null, at = 0, seen = 0;
+    let alive = false, warm = false, head = [], need = -1, current = null, body = null, at = 0, seen = 0;
     const done = () => {
         const { type, name } = current;
         if (type === "H") {
@@ -47,6 +48,7 @@ export function agentLink(emulator, port = 1) {
             if (out.length && out[0].part) out.shift();
         }
         else if (type === "A") inFlight = Math.max(0, inFlight - Number(name));
+        else if (type === "S") warm = name === "warm";
         else if (type === "F") files.set(name, body);
         else if (type === "D") files.delete(name);
         need = -1; current = null; body = null; seen++;
@@ -89,7 +91,7 @@ export function agentLink(emulator, port = 1) {
         alive: () => alive,
         /** The size of the terminal on the first port. */
         resize: (rows, cols) => send("W", `${rows}x${cols}`),
-        state: () => ({ alive, files: files.size, messages: seen, waiting: out.length, inFlight }),
+        state: () => ({ alive, warm, files: files.size, messages: seen, waiting: out.length, inFlight }),
         link: {
             list: () => (alive ? [...files.keys()] : null),
             read: (name) => files.get(name) || null,

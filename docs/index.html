@@ -68,13 +68,15 @@
   <section class="vm-about" id="about">
     <h2>About this machine</h2>
     <dl class="vm-facts">
-      <div><dt>What runs</dt><dd><a href="https://sourceforge.net/projects/metasploitable/" target="_blank" rel="noopener">Metasploitable 2</a> by Rapid7: Ubuntu 8.04 with many old services switched on. The disk is the one from their download. No file of the system was changed. Six small files were added, for the terminal of this page and the <code>cyberchef</code> command. The emulator is <a href="https://github.com/copy/v86" target="_blank" rel="noopener">v86</a>, a 32-bit PC in WebAssembly.</dd></div>
+      <div><dt>What runs</dt><dd><a href="https://sourceforge.net/projects/metasploitable/" target="_blank" rel="noopener">Metasploitable 2</a> by Rapid7: Ubuntu 8.04 with many old services switched on. The disk is the one from their download. No file of the system was changed. Eight small files were added, for the terminal of this page, the <code>cyberchef</code> command, and so that its web servers are ready at once. The emulator is <a href="https://github.com/copy/v86" target="_blank" rel="noopener">v86</a>, a 32-bit PC in WebAssembly.</dd></div>
       <div><dt>Sign in</dt><dd>User <code>msfadmin</code>, password <code>msfadmin</code>, as the machine itself says when it starts. Click the terminal, then type. You only need to sign in here to look around. The practice happens from another tab.</dd></div>
       <div><dt>Network</dt><dd>Between lab machines in tabs only. Every lab machine that is open in this browser gets a number, and machine N has the address <code>10.0.0.N</code>. The line under the terminal says which address this one has. There is no internet in it.</dd></div>
       <div><dt>From a Kali tab</dt><dd id="fact-try">Open a Kali or Parrot tab and use the address of this machine there, for example <code>ping 10.0.0.2</code>.</dd></div>
+      <div><dt>Its web pages</dt><dd id="fact-web">The machine has a web server with practice applications: DVWA, Mutillidae, phpMyAdmin and TWiki. The address bar of your browser cannot reach them. The <a id="web-link" href="/ctf-terminal/web/" target="_blank" rel="noopener">lab browser</a> can: it opens in a new tab and lists this machine.</dd></div>
       <div><dt>The terminal</dt><dd>A serial line of the machine, shown in the page. Scroll back with the mouse wheel or Shift+PageUp. Select text and press Ctrl+C to copy it, and Ctrl+V to paste. On a Mac, use Cmd. The screen of the emulated PC is under the terminal, to watch the machine start.</dd></div>
       <div><dt>CyberChef</dt><dd>Type <code>cyberchef</code>. The operations of CyberChef are commands here too, as in the Kali and Parrot tabs: <code>echo hello | to-base64</code>.</dd></div>
       <div><dt>Its own tools</dt><dd>They are from 2008. Its <code>nmap</code> is version 4.53 and tries the ports of its 2008 list, so a scan the machine runs on itself differs from a scan by Kali. Port 8180 is open but not on that list: <code>nmap -p 8180 localhost</code> shows it. Scan from the Kali or Parrot tab.</dd></div>
+      <div><dt>Rest</dt><dd>When nobody types and no other machine calls it for 45 seconds, the page lets the machine rest, so that it does not use your processor for nothing. It wakes at once when you type or when another machine calls it. While it rests, its own clock-driven jobs run late.</dd></div>
       <div><dt>Fresh every time</dt><dd>The machine starts from the same saved moment each time the page loads. Nothing you or anyone changes in it is kept. Start over puts it back at once.</dd></div>
       <div><dt>Speed</dt><dd>Much slower than a real computer. The machine is ready a few seconds after its saved moment has loaded. If you restart it from inside, it needs about four minutes to start.</dd></div>
       <div><dt>Browsers</dt><dd>A current Chrome, Edge, Firefox or Safari on a computer. The machine needs about 1 GB of memory in the tab.</dd></div>
@@ -86,6 +88,7 @@
 <script src="v86/libv86.js"></script>
 <script src="xterm/xterm.js"></script>
 <script src="xterm/addon-fit.js"></script>
+<script src="nap.js"></script>
 <script type="module" src="machine.js"></script>
 <!-- The cyberchef command of the machine is run by the CTF Terminal, a site beside this one. -->
 <script type="module" src="/ctf-terminal/lab/lab-machine.js"></script>

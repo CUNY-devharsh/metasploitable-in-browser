@@ -6,11 +6,12 @@ Open it here: https://cuny-devharsh.github.io/metasploitable-in-browser/
 
 It is the target for the lab machines of [cyber-labs](https://github.com/CUNY-devharsh/cyber-labs). Open this page and a Kali or Parrot machine in two tabs of one browser, and the Kali tab reaches the Metasploitable tab over a private network that exists only between those tabs.
 
-- The system is the one from Rapid7's download. No file of it was changed or removed. Six small files were added, for the terminal of the page and the `cyberchef` command. They are listed under [What was added to the machine](#what-was-added-to-the-machine).
+- The system is the one from Rapid7's download. No file of it was changed or removed. Eight small files were added, for the terminal of the page, the `cyberchef` command, and so that its web servers are ready when the page starts it. They are listed under [What was added to the machine](#what-was-added-to-the-machine).
 - You work in a real terminal: it fills its box, keeps 5,000 earlier lines to scroll back to, copies and pastes, and goes full screen.
-- The page starts the machine from a saved moment, so it is ready a few seconds after the download ends. The download is about 60 MB, and the disk comes in pieces as the machine reads them.
+- The page starts the machine from a saved moment, so it is ready a few seconds after the download ends. The download is about 72 MB, and the disk comes in pieces as the machine reads them.
 - Every lab machine in the browser gets a number. Machine N has the address `10.0.0.N`. The line under the terminal says which address it has.
 - Nothing is kept. Each time the page loads, the machine is back at its saved moment.
+- An idle machine rests. An emulated machine costs processor time even when it does nothing, because its clock interrupts it 100 to 250 times a second. After 45 seconds without a key and without a network frame for it, the page stops the emulator and lets it run for a moment every four seconds (`docs/nap.js`). The first key or frame wakes it at once. Measured on December 23, 2026 in Chrome on a two-core test computer: an idle tab used 26 % of one processor core awake and 6 % at rest. `?awake` in the address switches this off.
 
 ## Use it
 
@@ -24,6 +25,8 @@ To look around inside the machine, click the terminal and sign in with the name 
 - Full screen gives the whole screen to the terminal. Esc leaves it.
 - `cyberchef` is a command in the machine, and so are the names of the CyberChef operations, as in the Kali and Parrot tabs: `echo hello | to-base64`, `cyberchef md5 -s hello`. The page runs them. See [ctf-terminal](https://github.com/CUNY-devharsh/ctf-terminal).
 - The screen of the emulated PC is still there, folded under the terminal. It shows the machine start. Typing happens in the terminal.
+
+The machine has a web server with practice applications: DVWA, Mutillidae, phpMyAdmin and TWiki on port 80, and Tomcat on port 8180. The address bar of your browser cannot reach them, because the lab network exists only between the tabs. The lab browser of the [CTF Terminal site](https://github.com/CUNY-devharsh/ctf-terminal) can: the page links to it, and it opens the start page of this machine.
 
 The tools inside the machine are from 2008. Its own `nmap` is version 4.53 and tries the ports of its 2008 list, so a scan that the machine runs on itself differs from a scan by Kali: port 8180 is open but not on that old list (`nmap -p 8180 localhost` shows it), and 3632 is on the old list but not among the 1,000 ports that a current nmap tries first. Scan from the Kali or Parrot tab.
 
@@ -56,7 +59,7 @@ The saved moment was made by a machine that had the address of machine 1. In a t
 1. The emulator: [v86](https://github.com/copy/v86) 0.5.476 from npm and its BIOS files. The terminal: [xterm.js](https://github.com/xtermjs/xterm.js) 6.0.0 and its fit add-on 0.11.0 from npm.
 2. The disk: `metasploitable-linux-2.0.0.zip` from SourceForge, checked against the SHA-256 `2ae8788e95273eee87bd379a250d86ec52f286fa7fe84773a3a8f6524085a1ff`, turned into a raw disk image of 8 GB.
 3. Two changes to the disk that touch no file: blocks that no file uses are filled with zeros, and the file systems are told not to check themselves by age. The first saves a third of the download. The second saves a minute at every start from the disk.
-4. The six files of `image-files/`, added to the root file system with `tools/add-files.sh`. It uses `debugfs`, stops if the disk has one of the files already, and checks the file system afterwards.
+4. The eight files of `image-files/`, added to the root file system with `tools/add-files.sh`. It uses `debugfs`, stops if the disk has one of the files already, and checks the file system afterwards.
 5. The disk in 8,192 pieces of 1 MiB, each compressed with zstd. The emulator fetches a piece when the machine reads from it. 1,747 pieces hold data, about 540 MB together.
 6. The saved moment: `tools/make-state.mjs` opens the page in Chrome, lets the machine start from its disk, waits until it asks for the user name on its screen and in the terminal, has its address, its agent answers and it has left its disk alone, and saves the state of the emulator. Nobody signs in.
 
@@ -74,7 +77,7 @@ The test server also shows the published lab sites of this account at the same l
 
 ## What was added to the machine
 
-The page of version 1 showed the screen of the emulated PC. That screen has 25 lines, cannot scroll back and cannot change its size. Version 2 shows a terminal on the first serial port of the machine. For that, and for the `cyberchef` command, the build adds six files. Each is new. No file of Metasploitable 2 is changed or removed, and its accounts, services and weaknesses are as before.
+The page of version 1 showed the screen of the emulated PC. That screen has 25 lines, cannot scroll back and cannot change its size. Version 2 shows a terminal on the first serial port of the machine. For that, and for the `cyberchef` command, the build adds six files, and two more for the web servers. Each is new. No file of Metasploitable 2 is changed or removed, and its accounts, services and weaknesses are as before.
 
 | File in the machine | What it does |
 | --- | --- |
@@ -84,6 +87,8 @@ The page of version 1 showed the screen of the emulated PC. That screen has 25 l
 | `/usr/local/bin/cyberchef` | The `cyberchef` command, the same program as in the Kali and Parrot machines of cyber-labs. It comes from ctf-terminal |
 | `/usr/local/share/cyberchef/names` | The names of the CyberChef operations. At the start the command makes a link for each name in `/usr/local/games`, unless the machine has a program of that name |
 | `/etc/profile.d/lab.sh` | Puts `/usr/local/games` into the search path of a login shell |
+| `/etc/event.d/lab-warm` | Start job: runs the program below once |
+| `/usr/local/sbin/lab-warm` | Asks Tomcat and the web server for their first pages, once, after the start. On the emulated processor Tomcat needs minutes to start, and each of its pages up to two minutes the first time. This happens before the moment is saved, so a visitor finds every port open and every start page quick. It only asks for pages and changes nothing |
 
 At each start the `cyberchef` command also writes `/etc/cyberchef.dir`, makes the folder `/tmp/.cyberchef` and the links in `/usr/local/games`. The machine has no folder that it shares with its page, so the agent sends each file of that folder over the serial port. The serial port has no flow control, and the old kernel drops bytes once 64 KB wait to be read. The page therefore sends at most 16 KB ahead of what the agent has taken.
 
@@ -151,6 +156,24 @@ Tested on December 19, 2026 (UTC) on a local build of version 2, made by `tools/
 
 Not tested for version 2: the published site, which does not have it yet at the time of this writing.
 
+### Version 3: web servers that are ready, a machine that rests, and the lab browser
+
+Tested on December 23, 2026 (UTC) in Chrome 159 on a local build of version 3, made by `tools/build.sh` on a Linux test computer with two cores. The CTF Terminal with its lab browser came from a local copy, because the lab browser was not published yet.
+
+| Check | Result |
+| --- | --- |
+| `tools/test/site.test.mjs` | 26 of 26. Two checks are new: the two Tomcat ports are open, and Tomcat gives its start page at the first request within seconds |
+| The lab browser against the machine: DVWA with its sign-in and a form, Mutillidae, phpMyAdmin, TWiki, Tomcat | 17 of 17, in 26 seconds for the whole run |
+| Tomcat on port 8180, first request after the page opened | Answered after 0.6 seconds, start page after 1 second. In version 2 the saved moment was taken while Tomcat was still starting: its second port opened 60 to 85 seconds late, and a first page took 30 to 120 seconds |
+| Processor use of the idle tab, machine awake | 33 % of one core right after the start, 26 % two and a half minutes later. Version 2: 175 %, then 125 % after two minutes and 54 % after four, because Tomcat finished its start in every visitor's tab |
+| Processor use of the idle tab, machine at rest | 6 % |
+| Rest and wake | 6 of 6: the machine rested, the page said so, a page request to the resting machine was answered in 1.7 seconds, and the machine rested again afterwards |
+| The saved moment | 71.7 MB packed, 10 MB more than in version 2. The build needed 9 minutes 22 seconds until the web servers had given their first pages, with another heavy test running on the same computer |
+
+What changed in the machine for this: the two files for the web servers (see [What was added to the machine](#what-was-added-to-the-machine)), and `lab-agent` looks at the folder of the `cyberchef` command twice a second when nothing happens, not twenty times. It took 3.5 % of the machine's processor before.
+
+Not tested for version 3: Edge, Firefox and WebKit, and the published site, which does not have it yet at the time of this writing.
+
 Not tested: Safari itself on a Mac or a phone, a home connection, and more than one Metasploitable tab at a time. What a lab does to the machine from a Kali tab was tested only as far as the checks above go: ping, four open services, and the start page of the web server.
 
 
@@ -162,7 +185,7 @@ Not tested: Safari itself on a Mac or a phone, a home connection, and more than 
 | `docs/machine.js` | Starts the emulator, shows the terminal and the status |
 | `docs/serial.js` | The two serial ports: the terminal, and the link to the agent in the machine |
 | `docs/lab-net.js` | The network: DHCP for the machine, hardware address, link to the other tabs |
-| `image-files/` | The six files that the build adds to the machine |
+| `image-files/` | The eight files that the build adds to the machine |
 | `tools/build.sh` | Builds the emulator and terminal files, the disk pieces and the saved moment |
 | `tools/add-files.sh` | Adds the files of a folder to the file system inside the disk image |
 | `tools/split-disk.py` | Cuts the disk into compressed pieces |
