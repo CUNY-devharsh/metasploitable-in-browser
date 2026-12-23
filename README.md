@@ -170,6 +170,15 @@ Tested on December 23, 2026 (UTC) in Chrome 159 on a local build of version 3, m
 | Rest and wake | 6 of 6: the machine rested, the page said so, a page request to the resting machine was answered in 1.7 seconds, and the machine rested again afterwards |
 | The saved moment | 71.7 MB packed, 10 MB more than in version 2. The build needed 9 minutes 22 seconds until the web servers had given their first pages, with another heavy test running on the same computer |
 
+Tested again the same day on the published site, after the workflow had built version 3 (it passed in its first run), in Chrome 159 on the same test computer, with the published CTF Terminal and its lab browser:
+
+| Check | Result |
+| --- | --- |
+| `tools/test/site.test.mjs` | 26 of 26. The machine ran 1.7 seconds after the page opened and had its address after 6.5 seconds |
+| The lab browser against the machine | 17 of 17, in 35 seconds for the whole run. Start page after 1.6 seconds, the DVWA sign-in page after 4.4 seconds, Tomcat on port 8180 answered after 0.9 seconds |
+| Rest and wake | 6 of 6. A page request to the resting machine was answered in 1.2 seconds |
+| With a 32-bit Kali tab and the CTF Terminal on one network | 19 of 19 |
+
 What changed in the machine for this: the two files for the web servers (see [What was added to the machine](#what-was-added-to-the-machine)), and `lab-agent` looks at the folder of the `cyberchef` command twice a second when nothing happens, not twenty times. It took 3.5 % of the machine's processor before.
 
 Not tested for version 3: Edge, Firefox and WebKit, and the published site, which does not have it yet at the time of this writing.
