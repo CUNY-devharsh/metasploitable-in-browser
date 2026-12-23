@@ -120,9 +120,18 @@ async function main() {
     term.onData(touch);
     emulator.add_listener("serial0-output-byte", touch);
     emulator.add_listener("serial1-output-byte", touch);
+    /* The emulator turns the machine code that runs often into WebAssembly, by default up to three pages of
+       memory in one block. Chrome and Edge run a new block slowly until they have optimized it, and a big
+       block takes them long. With one page for a block, new work in the machine got going sooner there, and
+       nothing was slower in Firefox or WebKit (measured on the 32-bit Kali machine of cyber-labs, the same
+       emulator). ?blocks=3 in the address gives the old size, for a comparison. */
+    const smallBlocks = () => {
+        try { emulator.v86.cpu.wm.exports.set_jit_config(1, Number(query.get("blocks")) || 1); } catch (e) { /* an emulator without this setting stays as it is */ }
+    };
     emulator.add_listener("emulator-started", () => {
         if (running) return;                    /* a resting machine starts and stops many times: only the first start counts here */
         running = true;
+        smallBlocks();
         if (!BUILD && !query.has("awake") && window.labNap) nap = window.labNap(emulator, { idleMs: Number(query.get("rest")) * 1000 || 45000, graceMs: query.has("rest") ? 0 : 30000, busyPerSecond: Infinity, onChange: (now) => { resting = now; describe(); } });
         $("progress").hidden = true;
         $("btn-full").disabled = false; $("btn-reset").disabled = false;
